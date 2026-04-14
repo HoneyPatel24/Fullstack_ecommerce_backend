@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+//////////////////////////////////////////////////////
+// ENUMS
+//////////////////////////////////////////////////////
+
+enum Role {
+  SUPER_ADMIN
+  SUB_ADMIN
+  USER
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+
+  CANCELLED
+}
+
+//////////////////////////////////////////////////////
+// USER MODEL
+//////////////////////////////////////////////////////
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(USER)
+  refreshToken String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  products  Product[]     @relation("UserProducts")
+  orders    Order[]
+  cart      Cart?
+
+  // For SubAdmin management
+  createdBy   Int?     
+  creator     User?     @relation("AdminToSubAdmin", fields: [createdBy], references: [id])
+  subAdmins   User[]    @relation("AdminToSubAdmin")
+}
+
+//////////////////////////////////////////////////////
+// CATEGORY MODEL
+//////////////////////////////////////////////////////
+
+model Category {
+  id        Int       @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime  @default(now())
+
+  products  Product[]
+}
+
+//////////////////////////////////////////////////////
+// PRODUCT MODEL
+//////////////////////////////////////////////////////
+
+model Product {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  price       Float
+  stock       Int
+
+  imageUrl    String?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  //////////////////////////////////////////////////////
+  // RELATIONS
+  //////////////////////////////////////////////////////
+  
+  // Who created this product (Super Admin / Sub Admin)
+  createdBy   Int
+  creator     User     @relation("UserProducts", fields: [createdBy], references: [id])
+
+  categoryId  Int?
+  category    Category? @relation(fields: [categoryId], references: [id])
+
+  orderItems  OrderItem[]
+  cartItems   CartItem[]
+
+    @@index([name])
+  @@index([categoryId])
+  @@index([createdBy])
+}
+
+//////////////////////////////////////////////////////
+// CART MODEL
+//////////////////////////////////////////////////////
+
+model Cart {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @unique
+  user      User      @relation(fields: [userId], references: [id])
+
+  items     CartItem[]
+}
+
+model CartItem {
+  id        Int     @id @default(autoincrement())
+
+  cartId    Int
+  cart      Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+
+  quantity  Int
+}
+
+//////////////////////////////////////////////////////
+// ORDER MODEL
+//////////////////////////////////////////////////////
+
+model Order {
+  id         Int          @id @default(autoincrement())
+  userId     Int
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  total      Float
+  status     OrderStatus  @default(PENDING)
+
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  items      OrderItem[]
+}
+
+//////////////////////////////////////////////////////
+// ORDER ITEM (VERY IMPORTANT FOR YOUR LOGIC)
+//////////////////////////////////////////////////////
+
+model OrderItem {
+  id         Int     @id @default(autoincrement())
+
+  orderId    Int
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId  Int
+  product    Product @relation(fields: [productId], references: [id])
+
+  quantity   Int
+  price      Float
+
+  //////////////////////////////////////////////////////
+  // CRITICAL FIELD FOR SUBADMIN FILTERING
+  //////////////////////////////////////////////////////
+  createdBy  Int   // store product owner (Admin/SubAdmin)
+}
